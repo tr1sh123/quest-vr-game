@@ -55,10 +55,7 @@ scene_init = r"""        // --- Web of Shadows original training room
         addRoomBox(0.0f, 0.35f, -9.25f, 0.035f, 1.25f, 0.035f, cyanColor);
         addRoomBox(0.0f, 0.35f, -9.18f, 0.22f, 0.22f, 0.08f, redColor);
 
-        if (!sceneRenderer_.Init(sceneGeometry_.ToGeometryDescriptor())) {
-            ALOG("Web of Shadows training room geometry init failed.");
-            return false;
-        }
+        sceneRenderer_.Init(sceneGeometry_.ToGeometryDescriptor());
 
         //  --- UI setup
         CreateSampleDescriptionPanel();"""
