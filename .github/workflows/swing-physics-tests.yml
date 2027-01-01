@@ -1,0 +1,29 @@
+name: Swing physics tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "native/swing/**"
+      - "SWING_PHYSICS.md"
+      - ".github/workflows/swing-physics-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test-swing-physics:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Configure CMake
+        run: cmake -S native/swing -B build/swing -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build physics module and tests
+        run: cmake --build build/swing --parallel 2
+
+      - name: Run physics tests
+        run: ctest --test-dir build/swing --output-on-failure
