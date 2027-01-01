@@ -1,4 +1,4 @@
-name: Quest 2 OpenXR build check
+name: Quest 2 native OpenXR tracking prototype
 
 on:
   workflow_dispatch:
@@ -9,47 +9,46 @@ on:
       - "README.md"
       - "GAME_DESIGN.md"
       - "LICENSES.md"
+      - "native/**"
 
 permissions:
   contents: read
 
 jobs:
-  build-openxr-reference:
+  build-tracking-prototype:
     runs-on: ubuntu-latest
     steps:
       - name: Check out game repository
         uses: actions/checkout@v7
-
       - name: Set up Java 17
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
-
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
-
-      - name: Download Meta OpenXR SDK reference sample
-        run: |
-          git clone --depth 1 https://github.com/meta-quest/Meta-OpenXR-SDK.git "$RUNNER_TEMP/Meta-OpenXR-SDK"
-
+      - name: Download Meta OpenXR SDK
+        run: git clone --depth 1 https://github.com/meta-quest/Meta-OpenXR-SDK.git "$RUNNER_TEMP/Meta-OpenXR-SDK"
       - name: Install Android build components
         run: |
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-32" "build-tools;32.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
-
-      - name: Build the OpenXR reference APK
-        working-directory: ${{ runner.temp }}/Meta-OpenXR-SDK/Samples/XrSamples/XrCompositor_NativeActivity/Projects/Android
+      - name: Brand tracking prototype package
+        working-directory: ${{ runner.temp }}/Meta-OpenXR-SDK/Samples/XrSamples/XrInput
+        run: |
+          grep -rl 'com.oculus.xrsamples.xrinput' . | xargs -r sed -i 's/com\.oculus\.xrsamples\.xrinput/com.webofshadows.vr/g'
+          sed -i 's/OpenXR Input Sample/Web of Shadows - Tracking Prototype/' res/values/strings.xml
+      - name: Build native OpenXR tracking APK
+        working-directory: ${{ runner.temp }}/Meta-OpenXR-SDK/Samples/XrSamples/XrInput/Projects/Android
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug
-
-      - name: Upload reference APK
+      - name: Upload tracking prototype APK
         uses: actions/upload-artifact@v4
         with:
-          name: quest2-openxr-reference-apk
-          path: ${{ runner.temp }}/Meta-OpenXR-SDK/Samples/XrSamples/XrCompositor_NativeActivity/Projects/Android/build/outputs/apk/debug/*.apk
+          name: web-of-shadows-quest2-tracking-prototype
+          path: ${{ runner.temp }}/Meta-OpenXR-SDK/Samples/XrSamples/XrInput/Projects/Android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
