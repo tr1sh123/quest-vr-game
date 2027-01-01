@@ -1,4 +1,4 @@
-# Quest VR Game — project workspace
+# Quest VR Game — native project workspace
 
 This repository is the development workspace for a standalone Meta Quest 2 VR superhero game.
 
@@ -9,21 +9,28 @@ This repository is the development workspace for a standalone Meta Quest 2 VR su
 - Core pillars: physically convincing web traversal, wall movement, aerial control, responsive combat, and a cinematic city adventure.
 - Quality target: comfort, stable frame pacing, readable interactions, and reliable collision before adding large amounts of content.
 
-## Important current status
-This repository is being set up. It does **not** yet contain the finished game or a custom gameplay APK.
+## Current build status
+The GitHub Actions workflow now builds a **Web of Shadows - Tracking Prototype** APK from Meta's native OpenXR input sample. The sample provides a working OpenXR session, headset pose tracking, left/right controller grip and aim pose actions, and controller rendering/input visualization.
 
-The GitHub Actions workflow currently builds Meta's OpenXR compositor reference sample as a **toolchain smoke test**. That APK is not the game and does not contain the planned hero, city, swinging, combat, or story. Its purpose is to confirm that the Android/OpenXR build environment can produce an APK for Quest-class hardware.
+This is a branded integration prototype based on Meta sample code, **not yet our finished custom renderer or game**. It does not yet include our city, character, web anchors, swinging gameplay, or combat. The next engineering step is to replace the sample UI/rendering with our own minimal test scene while retaining the verified OpenXR lifecycle and input layer.
 
-## Build check
+The earlier `quest2-openxr-reference-apk` was only a compositor smoke test. Use the newer `web-of-shadows-quest2-tracking-prototype` artifact for the tracking milestone once its build succeeds.
+
+## Build
 1. Open the **Actions** tab.
-2. Select **Quest 2 OpenXR build check**.
-3. Choose **Run workflow** (or wait for a matching push).
-4. When it succeeds, open the run and download the `quest2-openxr-reference-apk` artifact.
+2. Select **Quest 2 native OpenXR tracking prototype**.
+3. Choose **Run workflow** or wait for a push to `main`.
+4. Download the `web-of-shadows-quest2-tracking-prototype` artifact from a successful run.
 
-Do not treat a successful reference build as proof that the actual game is complete or Quest-tested.
+A successful CI build proves Android compilation only. It does not prove installation, launch, controller tracking, or performance on a physical Quest 2. Those must be tested on the headset.
+
+## Native modules
+- `native/swing`: engine-independent C++ tether/swing physics module with host-side math tests.
+- `native/TRACKING_PROTOTYPE.md`: current OpenXR integration milestone and next steps.
 
 ## Project documents
 - [Game design](GAME_DESIGN.md)
+- [Swing physics](SWING_PHYSICS.md)
 - [Licensing and third-party notices](LICENSES.md)
 
 ## Target hardware
