@@ -339,7 +339,8 @@ replace_once(
         const bool rightGrip = gripRightState.isActive && gripRightState.currentState;
         auto updateHandMesh = [](std::vector<OVRFW::GeometryRenderer>& parts,
                                  const XrSpaceLocation& gripLocation,
-                                 bool shootingPose, bool gripping, float& smoothedGrip) {
+                                 bool shootingPose, bool gripping, float side,
+                                 float& smoothedGrip) {
             if (!(gripLocation.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) ||
                 !(gripLocation.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) return;
             const OVR::Posef handPose = FromXrPosef(gripLocation.pose);
@@ -376,7 +377,6 @@ replace_once(
 
             // Thumb opens out for the web-shoot gesture, then folds across the
             // palm as the player squeezes to hold the web.
-            const float side = (&parts == &webHandPartsLeft_) ? -1.0f : 1.0f;
             const float thumbCurl = smoothedGrip;
             placePart(9, {side * (0.038f - 0.008f * thumbCurl), -0.003f,
                           0.010f + 0.010f * thumbCurl},
@@ -387,8 +387,8 @@ replace_once(
                       {0.013f, 0.012f, 0.023f},
                       {0.55f + 0.55f * thumbCurl, -side * (0.75f - 0.30f * thumbCurl), 0});
         };
-        updateHandMesh(webHandPartsLeft_, locationGripLeft_, leftPressed, leftGrip, webHandGripLeft_);
-        updateHandMesh(webHandPartsRight_, locationGripRight_, rightPressed, rightGrip, webHandGripRight_);
+        updateHandMesh(webHandPartsLeft_, locationGripLeft_, leftPressed, leftGrip, -1.0f, webHandGripLeft_);
+        updateHandMesh(webHandPartsRight_, locationGripRight_, rightPressed, rightGrip, 1.0f, webHandGripRight_);
 
         webLeftWasPressed_=leftPressed; webRightWasPressed_=rightPressed;
         webLeftActive_=webLeftAttached_; webRightActive_=webRightAttached_;
