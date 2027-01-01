@@ -251,7 +251,7 @@ replace_once(
         auto updateWeb = [&](OVRFW::GeometryRenderer& renderer, const XrSpaceLocation& loc,
                              bool pressed, bool wasPressed, bool& attached, OVR::Vector3f& anchor) {
             if (!pressed) attached=false;
-            else if (!wasPressed && !attached) attached=findWebAnchor(loc,anchor);
+            else if (!attached) attached=findWebAnchor(loc,anchor);
             if (attached && (loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) &&
                 (loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) {
                 const OVR::Posef pose=FromXrPosef(loc.pose);
