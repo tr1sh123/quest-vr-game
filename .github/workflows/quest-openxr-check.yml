@@ -1,4 +1,4 @@
-name: Quest 2 native OpenXR tracking prototype
+name: Web of Shadows Quest 2 native VR room
 
 on:
   workflow_dispatch:
