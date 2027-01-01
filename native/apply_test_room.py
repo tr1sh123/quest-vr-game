@@ -5,6 +5,18 @@ from pathlib import Path
 p = Path(__import__("os").environ["RUNNER_TEMP"]) / "Meta-OpenXR-SDK/Samples/XrSamples/XrInput/Src/main.cpp"
 s = p.read_text()
 
+def replace_once(old, new, label):
+    global s
+    count = s.count(old)
+    assert count == 1, f"{label}: expected one anchor, found {count}; refusing unsafe patch."
+    s = s.replace(old, new)
+
+def replace_first(old, new, label):
+    global s
+    count = s.count(old)
+    assert count >= 1, f"{label}: expected at least one anchor, found {count}; refusing unsafe patch."
+    s = s.replace(old, new, 1)
+
 init_anchor = "        //  --- UI setup\n        CreateSampleDescriptionPanel();"
 assert s.count(init_anchor) == 1, "Meta sample init anchor changed; refusing unsafe patch."
 scene_init = r"""        // --- Web of Shadows original training room
