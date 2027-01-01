@@ -31,6 +31,8 @@ jobs:
           packages: platform-tools
       - name: Download Meta OpenXR SDK
         run: git clone --depth 1 https://github.com/meta-quest/Meta-OpenXR-SDK.git "$RUNNER_TEMP/Meta-OpenXR-SDK"
+      - name: Replace sample visuals with Web of Shadows training room
+        run: python3 native/apply_test_room.py
       - name: Install Android build components
         run: |
           yes | sdkmanager --licenses >/dev/null
