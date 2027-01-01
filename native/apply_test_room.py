@@ -249,20 +249,43 @@ replace_once(
             return found;
         };
         auto updateWeb = [&](OVRFW::GeometryRenderer& renderer, const XrSpaceLocation& loc,
-                             bool pressed, bool wasPressed, bool& attached, OVR::Vector3f& anchor) {
-            if (!pressed) attached=false;
-            else if (!attached) attached=findWebAnchor(loc,anchor);
+                             bool pressed, bool& attached, OVR::Vector3f& anchor,
+                             OVR::Vector3f& shotOrigin, OVR::Vector3f& shotForward,
+                             float& pullback) {
+            if (!pressed) {
+                attached=false;
+                pullback=0.0f;
+            } else if (!attached) {
+                attached=findWebAnchor(loc,anchor);
+                if (attached) {
+                    const OVR::Posef shotPose=FromXrPosef(loc.pose);
+                    shotOrigin=shotPose.Translation;
+                    shotForward=shotPose.Transform({0.0f,0.0f,-1.0f})-shotOrigin;
+                    const float f=sqrtf(shotForward.x*shotForward.x+
+                                        shotForward.y*shotForward.y+shotForward.z*shotForward.z);
+                    if (f>0.0001f) shotForward=shotForward*(1.0f/f);
+                    pullback=0.0f;
+                }
+            }
             if (attached && (loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) &&
                 (loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) {
                 const OVR::Posef pose=FromXrPosef(loc.pose);
-                const OVR::Vector3f delta=anchor-pose.Translation;
+                // Only backward controller travel along the original shot axis charges
+                // the slingshot. Forward and sideways hand motion do not add stretch.
+                const OVR::Vector3f handBack=shotOrigin-pose.Translation;
+                const float backward=handBack.x*shotForward.x+
+                                     handBack.y*shotForward.y+
+                                     handBack.z*shotForward.z;
+                pullback=fminf(3.0f,fmaxf(0.0f,backward));
+                const OVR::Vector3f pulledHand=shotOrigin-shotForward*pullback;
+                const OVR::Vector3f delta=anchor-pulledHand;
                 const float len=sqrtf(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);
                 OVR::Posef beam=pose;
-                beam.Translation=pose.Translation + delta*0.5f;
+                beam.Translation=pulledHand + delta*0.5f;
 
-                // The beam mesh is a unit cube whose long axis is local -Z.
-                // Rotate that axis onto the actual hand-to-anchor vector so the
-                // tether remains visually attached when the controller moves.
+                // Draw the elastic tether from its fixed surface anchor to the
+                // controller's backward pull position. It cannot stretch sideways
+                // or forward; only a deliberate pullback increases its length.
                 OVR::Vector3f dir = delta * (1.0f / fmaxf(len, 0.0001f));
                 float qx = dir.y;
                 float qy = -dir.x;
@@ -270,7 +293,6 @@ replace_once(
                 float qw = 1.0f - dir.z;
                 float qlen = sqrtf(qx*qx + qy*qy + qz*qz + qw*qw);
                 if (qlen < 0.0001f) {
-                    // Exactly opposite the source axis: 180 degrees around X.
                     qx = 1.0f; qy = 0.0f; qz = 0.0f; qw = 0.0f; qlen = 1.0f;
                 }
                 beam.Rotation = OVR::Quatf(qx/qlen, qy/qlen, qz/qlen, qw/qlen);
@@ -279,10 +301,10 @@ replace_once(
             } else renderer.SetScale({0.008f,0.008f,0.001f});
             renderer.Update();
         };
-        updateWeb(webBeamLeftRenderer_,locationCubeAimLeft_,leftPressed,webLeftWasPressed_,
-                  webLeftAttached_,webLeftAnchor_);
-        updateWeb(webBeamRightRenderer_,locationCubeAimRight_,rightPressed,webRightWasPressed_,
-                  webRightAttached_,webRightAnchor_);
+        updateWeb(webBeamLeftRenderer_,locationCubeAimLeft_,leftPressed,
+                  webLeftAttached_,webLeftAnchor_,webLeftShotOrigin_,webLeftShotForward_,webLeftPullback_);
+        updateWeb(webBeamRightRenderer_,locationCubeAimRight_,rightPressed,
+                  webRightAttached_,webRightAnchor_,webRightShotOrigin_,webRightShotForward_,webRightPullback_);
         webLeftWasPressed_=leftPressed; webRightWasPressed_=rightPressed;
         webLeftActive_=webLeftAttached_; webRightActive_=webRightAttached_;
 
@@ -326,7 +348,13 @@ replace_once(
      bool webLeftAttached_{false};
      bool webRightAttached_{false};
      OVR::Vector3f webLeftAnchor_{0.0f,0.0f,0.0f};
-     OVR::Vector3f webRightAnchor_{0.0f,0.0f,0.0f};''',
+     OVR::Vector3f webRightAnchor_{0.0f,0.0f,0.0f};
+     OVR::Vector3f webLeftShotOrigin_{0.0f,0.0f,0.0f};
+     OVR::Vector3f webRightShotOrigin_{0.0f,0.0f,0.0f};
+     OVR::Vector3f webLeftShotForward_{0.0f,0.0f,-1.0f};
+     OVR::Vector3f webRightShotForward_{0.0f,0.0f,-1.0f};
+     float webLeftPullback_{0.0f};
+     float webRightPullback_{0.0f};''',
 "web renderer members")
 
 replace_once(
