@@ -2,7 +2,7 @@
 """Patch Meta's XrInput sample to render the original Web of Shadows training room."""
 from pathlib import Path
 
-p = Path("Samples/XrSamples/XrInput/Src/main.cpp")
+p = Path(__import__("os").environ["RUNNER_TEMP"]) / "Meta-OpenXR-SDK/Samples/XrSamples/XrInput/Src/main.cpp"
 s = p.read_text()
 
 init_anchor = "        //  --- UI setup\n        CreateSampleDescriptionPanel();"
