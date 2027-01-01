@@ -197,27 +197,79 @@ replace_once(
 
         const auto webLeftState = GetActionStateBoolean(actionWebShootLeft_, leftHandPath_);
         const auto webRightState = GetActionStateBoolean(actionWebShootRight_, rightHandPath_);
-        webLeftActive_ = webLeftState.isActive && webLeftState.currentState;
-        webRightActive_ = webRightState.isActive && webRightState.currentState;
+        const bool leftPressed = webLeftState.isActive && webLeftState.currentState;
+        const bool rightPressed = webRightState.isActive && webRightState.currentState;
 
-        auto updateWebBeam = [](OVRFW::GeometryRenderer& renderer,
-                                const XrSpaceLocation& aimLocation, bool active) {
-            if (active &&
-                (aimLocation.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) &&
-                (aimLocation.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) {
-                OVR::Posef aimPose = FromXrPosef(aimLocation.pose);
-                constexpr float kRayLength = 5.0f;
-                OVR::Posef beamPose = aimPose;
-                beamPose.Translation = aimPose.Transform({0.0f, 0.0f, -kRayLength * 0.5f});
-                renderer.SetPose(beamPose);
-                renderer.SetScale({0.008f, 0.008f, kRayLength});
-            } else {
-                renderer.SetScale({0.008f, 0.008f, 0.001f});
+        // Static room collision volumes. Trigger-down latches the nearest surface;
+        // trigger-up releases it. Anchors are stored in the OpenXR reference space.
+        auto rayBox = [](const OVR::Vector3f& o, const OVR::Vector3f& d,
+                         const OVR::Vector3f& lo, const OVR::Vector3f& hi, float& hit) {
+            float nearT = 0.0f, farT = 12.0f;
+            const float ov[3] = {o.x,o.y,o.z}, dv[3] = {d.x,d.y,d.z};
+            const float mn[3] = {lo.x,lo.y,lo.z}, mx[3] = {hi.x,hi.y,hi.z};
+            for (int a=0; a<3; ++a) {
+                if (fabsf(dv[a]) < 0.00001f) {
+                    if (ov[a] < mn[a] || ov[a] > mx[a]) return false;
+                } else {
+                    float t1=(mn[a]-ov[a])/dv[a], t2=(mx[a]-ov[a])/dv[a];
+                    if (t1>t2) { float tmp=t1; t1=t2; t2=tmp; }
+                    nearT=fmaxf(nearT,t1); farT=fminf(farT,t2);
+                    if (nearT>farT) return false;
+                }
             }
+            hit=nearT; return nearT<=12.0f;
+        };
+        auto findWebAnchor = [&](const XrSpaceLocation& loc, OVR::Vector3f& anchor) {
+            if (!(loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) ||
+                !(loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) return false;
+            const OVR::Posef pose=FromXrPosef(loc.pose);
+            const OVR::Vector3f origin=pose.Translation;
+            OVR::Vector3f dir=pose.Transform({0.0f,0.0f,-1.0f})-origin;
+            const float mag=sqrtf(dir.x*dir.x+dir.y*dir.y+dir.z*dir.z);
+            if (mag<0.0001f) return false;
+            dir=dir*(1.0f/mag);
+            struct Surface { OVR::Vector3f lo,hi; };
+            const Surface surfaces[] = {
+                {{-5.0f,-1.68f,-9.5f},{5.0f,-1.56f,0.5f}},
+                {{-5.0f,-1.6f,-9.57f},{5.0f,4.0f,-9.33f}},
+                {{-5.07f,-1.6f,-9.5f},{-4.83f,4.0f,0.5f}},
+                {{4.83f,-1.6f,-9.5f},{5.07f,4.0f,0.5f}},
+                {{-2.8f,-1.55f,-4.0f},{-2.0f,-0.75f,-2.4f}},
+                {{1.8f,-1.55f,-6.0f},{2.7f,-0.75f,-4.2f}},
+                {{-0.65f,-1.55f,-7.75f},{0.65f,0.35f,-6.45f}}
+            };
+            float nearest=12.0f; bool found=false;
+            for (const auto& surface:surfaces) {
+                float t=0.0f;
+                if (rayBox(origin,dir,surface.lo,surface.hi,t) && t>0.08f && t<nearest) {
+                    nearest=t; found=true;
+                }
+            }
+            if (found) anchor=origin+dir*nearest;
+            return found;
+        };
+        auto updateWeb = [&](OVRFW::GeometryRenderer& renderer, const XrSpaceLocation& loc,
+                             bool pressed, bool wasPressed, bool& attached, OVR::Vector3f& anchor) {
+            if (!pressed) attached=false;
+            else if (!wasPressed && !attached) attached=findWebAnchor(loc,anchor);
+            if (attached && (loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) &&
+                (loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) {
+                const OVR::Posef pose=FromXrPosef(loc.pose);
+                const OVR::Vector3f delta=anchor-pose.Translation;
+                const float len=sqrtf(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);
+                OVR::Posef beam=pose;
+                beam.Translation=pose.Transform({0.0f,0.0f,-len*0.5f});
+                renderer.SetPose(beam);
+                renderer.SetScale({0.008f,0.008f,fmaxf(len,0.001f)});
+            } else renderer.SetScale({0.008f,0.008f,0.001f});
             renderer.Update();
         };
-        updateWebBeam(webBeamLeftRenderer_, locationCubeAimLeft_, webLeftActive_);
-        updateWebBeam(webBeamRightRenderer_, locationCubeAimRight_, webRightActive_);
+        updateWeb(webBeamLeftRenderer_,locationCubeAimLeft_,leftPressed,webLeftWasPressed_,
+                  webLeftAttached_,webLeftAnchor_);
+        updateWeb(webBeamRightRenderer_,locationCubeAimRight_,rightPressed,webRightWasPressed_,
+                  webRightAttached_,webRightAnchor_);
+        webLeftWasPressed_=leftPressed; webRightWasPressed_=rightPressed;
+        webLeftActive_=webLeftAttached_; webRightActive_=webRightAttached_;
 
         // It is also possible to use xrLocateSpace between action spaces''',
 "web trigger state and ray update")
@@ -253,7 +305,13 @@ replace_once(
      OVRFW::GeometryRenderer webBeamLeftRenderer_;
      OVRFW::GeometryRenderer webBeamRightRenderer_;
      bool webLeftActive_{false};
-     bool webRightActive_{false};''',
+     bool webRightActive_{false};
+     bool webLeftWasPressed_{false};
+     bool webRightWasPressed_{false};
+     bool webLeftAttached_{false};
+     bool webRightAttached_{false};
+     OVR::Vector3f webLeftAnchor_{0.0f,0.0f,0.0f};
+     OVR::Vector3f webRightAnchor_{0.0f,0.0f,0.0f};''',
 "web renderer members")
 
 replace_once(
