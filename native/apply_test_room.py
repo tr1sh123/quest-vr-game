@@ -12,6 +12,12 @@ def replace_once(old, new, label):
     assert count == 1, f"{label}: expected one anchor, found {count}; refusing unsafe patch."
     s = s.replace(old, new)
 
+def replace_first(old, new, label):
+    global s
+    count = s.count(old)
+    assert count >= 1, f"{label}: expected at least one anchor, found {count}; refusing unsafe patch."
+    s = s.replace(old, new, 1)
+
 # Add two independent boolean trigger actions, one per Touch controller.
 replace_once(
 '''        actionGrabRelease_ = CreateAction(
@@ -40,14 +46,14 @@ replace_once(
 "web trigger actions")
 
 # Bind the trigger on each hand for standard Touch and Touch Pro profiles.
-replace_once(
+replace_first(
 '''            {actionGrabRelease_,        "/user/hand/left/input/squeeze/value"},
             {actionRotateCube_,''',
 '''            {actionGrabRelease_,        "/user/hand/left/input/squeeze/value"},
             {actionWebShootLeft_,       "/user/hand/left/input/trigger/value"},
             {actionRotateCube_,''',
 "left Touch trigger binding")
-replace_once(
+replace_first(
 '''            {actionGrabRelease_,        "/user/hand/right/input/squeeze/value"},
             {actionScaleCube_,''',
 '''            {actionGrabRelease_,        "/user/hand/right/input/squeeze/value"},
@@ -55,14 +61,14 @@ replace_once(
             {actionScaleCube_,''',
 "right Touch trigger binding")
 # Same binding declarations occur in the Touch Pro list; replace the remaining pair.
-replace_once(
+replace_first(
 '''            {actionGrabRelease_,        "/user/hand/left/input/squeeze/value"},
             {actionRotateCube_,''',
 '''            {actionGrabRelease_,        "/user/hand/left/input/squeeze/value"},
             {actionWebShootLeft_,       "/user/hand/left/input/trigger/value"},
             {actionRotateCube_,''',
 "left Touch Pro trigger binding")
-replace_once(
+replace_first(
 '''            {actionGrabRelease_,        "/user/hand/right/input/squeeze/value"},
             {actionScaleCube_,''',
 '''            {actionGrabRelease_,        "/user/hand/right/input/squeeze/value"},
