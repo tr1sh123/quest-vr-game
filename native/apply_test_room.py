@@ -258,7 +258,22 @@ replace_once(
                 const OVR::Vector3f delta=anchor-pose.Translation;
                 const float len=sqrtf(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);
                 OVR::Posef beam=pose;
-                beam.Translation=pose.Transform({0.0f,0.0f,-len*0.5f});
+                beam.Translation=pose.Translation + delta*0.5f;
+
+                // The beam mesh is a unit cube whose long axis is local -Z.
+                // Rotate that axis onto the actual hand-to-anchor vector so the
+                // tether remains visually attached when the controller moves.
+                OVR::Vector3f dir = delta * (1.0f / fmaxf(len, 0.0001f));
+                float qx = dir.y;
+                float qy = -dir.x;
+                float qz = 0.0f;
+                float qw = 1.0f - dir.z;
+                float qlen = sqrtf(qx*qx + qy*qy + qz*qz + qw*qw);
+                if (qlen < 0.0001f) {
+                    // Exactly opposite the source axis: 180 degrees around X.
+                    qx = 1.0f; qy = 0.0f; qz = 0.0f; qw = 0.0f; qlen = 1.0f;
+                }
+                beam.Rotation = OVR::Quatf(qx/qlen, qy/qlen, qz/qlen, qw/qlen);
                 renderer.SetPose(beam);
                 renderer.SetScale({0.008f,0.008f,fmaxf(len,0.001f)});
             } else renderer.SetScale({0.008f,0.008f,0.001f});
