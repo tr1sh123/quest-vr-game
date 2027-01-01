@@ -198,6 +198,19 @@ replace_once(
         webBeamLeftRenderer_.SetScale({0.008f, 0.008f, 0.001f});
         webBeamRightRenderer_.SetScale({0.008f, 0.008f, 0.001f});
 
+        // Procedural first-person glove meshes: palm + two articulated segments
+        // for each finger and thumb. The geometry stays lightweight for Quest 2.
+        auto initHand = [](std::vector<OVRFW::GeometryRenderer>& parts) {
+            parts.reserve(11);
+            for (int i = 0; i < 11; ++i) {
+                parts.emplace_back();
+                parts.back().Init(OVRFW::BuildUnitCubeDescriptor());
+                parts.back().DiffuseColor = OVR::Vector4f(0.045f, 0.055f, 0.075f, 1.0f);
+            }
+        };
+        initHand(webHandPartsLeft_);
+        initHand(webHandPartsRight_);
+
         //  --- UI setup''',
 "web beam renderer initialization")
 
@@ -319,6 +332,64 @@ replace_once(
                   webLeftAttached_,webLeftAnchor_,webLeftShotOrigin_,webLeftShotForward_,webLeftPullback_);
         updateWeb(webBeamRightRenderer_,locationCubeAimRight_,rightPressed,
                   webRightAttached_,webRightAnchor_,webRightShotOrigin_,webRightShotForward_,webRightPullback_);
+
+        const auto gripLeftState = GetActionStateBoolean(actionGrabRelease_, leftHandPath_);
+        const auto gripRightState = GetActionStateBoolean(actionGrabRelease_, rightHandPath_);
+        const bool leftGrip = gripLeftState.isActive && gripLeftState.currentState;
+        const bool rightGrip = gripRightState.isActive && gripRightState.currentState;
+        auto updateHandMesh = [](std::vector<OVRFW::GeometryRenderer>& parts,
+                                 const XrSpaceLocation& gripLocation,
+                                 bool shootingPose, bool gripping, float& smoothedGrip) {
+            if (!(gripLocation.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) ||
+                !(gripLocation.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) return;
+            const OVR::Posef handPose = FromXrPosef(gripLocation.pose);
+            const float targetGrip = gripping ? 1.0f : 0.0f;
+            // Smooth the grip transition over multiple frames instead of snapping.
+            smoothedGrip += (targetGrip - smoothedGrip) * 0.20f;
+            auto placePart = [&](int index, const OVR::Vector3f& localPosition,
+                                 const OVR::Vector3f& scale, const OVR::Vector3f& bend) {
+                OVR::Posef partPose = handPose;
+                partPose.Translation = handPose.Transform(localPosition);
+                partPose.Rotation = handPose.Rotation *
+                    OVR::Quatf::FromRotationVector(bend);
+                parts[index].SetPose(partPose);
+                parts[index].SetScale(scale);
+                parts[index].Update();
+            };
+
+            // Palm sits just behind the finger roots.
+            placePart(0, {0.0f, 0.0f, 0.025f}, {0.078f, 0.020f, 0.070f}, {0,0,0});
+            const float fingerX[4] = {-0.029f, -0.010f, 0.010f, 0.029f};
+            for (int finger = 0; finger < 4; ++finger) {
+                float curl = shootingPose && !gripping && (finger == 1 || finger == 2)
+                    ? 0.92f : 0.10f;
+                curl = curl + (1.0f - curl) * smoothedGrip;
+                const float x = fingerX[finger];
+                const float bend = curl * 0.95f;
+                placePart(1 + finger * 2,
+                    {x, -0.003f * curl, -0.018f + 0.004f * curl},
+                    {0.012f, 0.013f, 0.027f}, {bend * 0.45f, 0, 0});
+                placePart(2 + finger * 2,
+                    {x, -0.014f * curl, -0.047f + 0.025f * curl},
+                    {0.010f, 0.012f, 0.023f}, {bend, 0, 0});
+            }
+
+            // Thumb opens out for the web-shoot gesture, then folds across the
+            // palm as the player squeezes to hold the web.
+            const float side = (&parts == &webHandPartsLeft_) ? -1.0f : 1.0f;
+            const float thumbCurl = smoothedGrip;
+            placePart(9, {side * (0.038f - 0.008f * thumbCurl), -0.003f,
+                          0.010f + 0.010f * thumbCurl},
+                      {0.016f, 0.014f, 0.027f},
+                      {0.25f + 0.65f * thumbCurl, -side * (0.55f - 0.25f * thumbCurl), 0});
+            placePart(10, {side * (0.052f - 0.020f * thumbCurl), -0.012f,
+                           -0.008f + 0.018f * thumbCurl},
+                      {0.013f, 0.012f, 0.023f},
+                      {0.55f + 0.55f * thumbCurl, -side * (0.75f - 0.30f * thumbCurl), 0});
+        };
+        updateHandMesh(webHandPartsLeft_, locationGripLeft_, leftPressed, leftGrip, webHandGripLeft_);
+        updateHandMesh(webHandPartsRight_, locationGripRight_, rightPressed, rightGrip, webHandGripRight_);
+
         webLeftWasPressed_=leftPressed; webRightWasPressed_=rightPressed;
         webLeftActive_=webLeftAttached_; webRightActive_=webRightAttached_;
 
@@ -336,6 +407,12 @@ replace_once(
         if (webRightActive_) {
             webBeamRightRenderer_.Render(out.Surfaces);
         }
+        if (locationGripLeft_.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) {
+            for (auto& part : webHandPartsLeft_) part.Render(out.Surfaces);
+        }
+        if (locationGripRight_.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) {
+            for (auto& part : webHandPartsRight_) part.Render(out.Surfaces);
+        }
 ''',
 "web beam rendering")
 
@@ -345,6 +422,8 @@ replace_once(
 '''        sceneRenderer_.Shutdown();
         webBeamLeftRenderer_.Shutdown();
         webBeamRightRenderer_.Shutdown();
+        for (auto& part : webHandPartsLeft_) part.Shutdown();
+        for (auto& part : webHandPartsRight_) part.Shutdown();
 ''',
 "web renderer shutdown")
 
@@ -355,6 +434,10 @@ replace_once(
      OVRFW::GeometryRenderer sceneRenderer_;
      OVRFW::GeometryRenderer webBeamLeftRenderer_;
      OVRFW::GeometryRenderer webBeamRightRenderer_;
+     std::vector<OVRFW::GeometryRenderer> webHandPartsLeft_;
+     std::vector<OVRFW::GeometryRenderer> webHandPartsRight_;
+     float webHandGripLeft_{0.0f};
+     float webHandGripRight_{0.0f};
      bool webLeftActive_{false};
      bool webRightActive_{false};
      bool webLeftWasPressed_{false};
