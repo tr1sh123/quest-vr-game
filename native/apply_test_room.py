@@ -204,12 +204,33 @@ replace_once(
             parts.reserve(11);
             for (int i = 0; i < 11; ++i) {
                 parts.emplace_back();
-                parts.back().Init(OVRFW::BuildUnitCubeDescriptor());
-                parts.back().DiffuseColor = OVR::Vector4f(0.045f, 0.055f, 0.075f, 1.0f);
+                // Rounded capsule segments give the glove a continuous, soft silhouette.
+                parts.back().Init(OVRFW::BuildTesselatedCapsuleDescriptor(0.012f, 0.055f, 10, 7));
+                parts.back().DiffuseColor = OVR::Vector4f(0.035f, 0.043f, 0.060f, 1.0f);
+                parts.back().AmbientLightColor = OVR::Vector3f(0.22f, 0.24f, 0.30f);
             }
         };
         initHand(webHandPartsLeft_);
         initHand(webHandPartsRight_);
+
+        // Each web is a fan of fine silk filaments, not one solid rectangular laser.
+        auto initWebStrands = [](std::vector<OVRFW::GeometryRenderer>& strands) {
+            const OVR::Vector4f colors[] = {
+                {0.98f,0.99f,1.0f,1.0f}, {0.82f,0.88f,0.98f,1.0f},
+                {1.0f,1.0f,1.0f,1.0f}, {0.76f,0.83f,0.94f,1.0f},
+                {0.96f,0.98f,1.0f,1.0f}, {0.86f,0.91f,1.0f,1.0f},
+                {1.0f,1.0f,1.0f,1.0f}
+            };
+            for (int i = 0; i < 7; ++i) {
+                strands.emplace_back();
+                strands.back().Init(OVRFW::BuildUnitCubeDescriptor());
+                strands.back().DiffuseColor = colors[i];
+                strands.back().SetScale({0.0012f + (i % 3) * 0.00035f,
+                                         0.0012f + (i % 2) * 0.00025f, 0.001f});
+            }
+        };
+        initWebStrands(webBeamLeftStrands_);
+        initWebStrands(webBeamRightStrands_);
 
         //  --- UI setup''',
 "web beam renderer initialization")
@@ -275,7 +296,7 @@ replace_once(
             if (found) anchor=origin+dir*nearest;
             return found;
         };
-        auto updateWeb = [&](OVRFW::GeometryRenderer& renderer, const XrSpaceLocation& loc,
+        auto updateWeb = [&](std::vector<OVRFW::GeometryRenderer>& strands, const XrSpaceLocation& loc,
                              bool pressed, bool& attached, OVR::Vector3f& anchor,
                              OVR::Vector3f& shotOrigin, OVR::Vector3f& shotForward,
                              float& pullback) {
@@ -307,13 +328,17 @@ replace_once(
                 const OVR::Vector3f pulledHand=shotOrigin-shotForward*pullback;
                 const OVR::Vector3f delta=anchor-pulledHand;
                 const float len=sqrtf(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);
-                OVR::Posef beam=pose;
-                beam.Translation=pulledHand + delta*0.5f;
-
-                // Draw the elastic tether from its fixed surface anchor to the
-                // controller's backward pull position. It cannot stretch sideways
-                // or forward; only a deliberate pullback increases its length.
+                // Build a stable frame around the tether direction so each silk
+                // filament stays parallel, with a tiny natural spread and taper.
                 OVR::Vector3f dir = delta * (1.0f / fmaxf(len, 0.0001f));
+                OVR::Vector3f side(-dir.y, dir.x, 0.0f);
+                float sideLen = sqrtf(side.x*side.x + side.y*side.y + side.z*side.z);
+                if (sideLen < 0.001f) side = OVR::Vector3f(1.0f,0.0f,0.0f);
+                else side = side * (1.0f / sideLen);
+                OVR::Vector3f up(
+                    dir.y*side.z - dir.z*side.y,
+                    dir.z*side.x - dir.x*side.z,
+                    dir.x*side.y - dir.y*side.x);
                 float qx = dir.y;
                 float qy = -dir.x;
                 float qz = 0.0f;
@@ -322,15 +347,27 @@ replace_once(
                 if (qlen < 0.0001f) {
                     qx = 1.0f; qy = 0.0f; qz = 0.0f; qw = 0.0f; qlen = 1.0f;
                 }
-                beam.Rotation = OVR::Quatf(qx/qlen, qy/qlen, qz/qlen, qw/qlen);
-                renderer.SetPose(beam);
-                renderer.SetScale({0.008f,0.008f,fmaxf(len,0.001f)});
-            } else renderer.SetScale({0.008f,0.008f,0.001f});
-            renderer.Update();
+                const OVR::Quatf beamRotation(qx/qlen, qy/qlen, qz/qlen, qw/qlen);
+                const float strandOffsets[7] = {-0.0040f,-0.0025f,-0.0010f,0.0f,0.0010f,0.0025f,0.0040f};
+                for (int i=0; i<7; ++i) {
+                    OVR::Posef beam = pose;
+                    const float offset = strandOffsets[i] * fminf(1.0f, len * 0.35f);
+                    beam.Translation = pulledHand + delta*0.5f + side*offset + up*(offset*0.30f);
+                    beam.Rotation = beamRotation;
+                    strands[i].SetPose(beam);
+                    const float endTaper = (i==0 || i==6) ? 0.72f : 1.0f;
+                    strands[i].SetScale({(0.0012f + (i%3)*0.00035f)*endTaper,
+                                         (0.0012f + (i%2)*0.00025f)*endTaper,
+                                         fmaxf(len,0.001f)});
+                    strands[i].Update();
+                }
+            } else {
+                for (auto& strand : strands) strand.SetScale({0.001f,0.001f,0.001f});
+            }
         };
-        updateWeb(webBeamLeftRenderer_,locationCubeAimLeft_,leftPressed,
+        updateWeb(webBeamLeftStrands_,locationCubeAimLeft_,leftPressed,
                   webLeftAttached_,webLeftAnchor_,webLeftShotOrigin_,webLeftShotForward_,webLeftPullback_);
-        updateWeb(webBeamRightRenderer_,locationCubeAimRight_,rightPressed,
+        updateWeb(webBeamRightStrands_,locationCubeAimRight_,rightPressed,
                   webRightAttached_,webRightAnchor_,webRightShotOrigin_,webRightShotForward_,webRightPullback_);
 
         const auto gripLeftState = GetActionStateBoolean(actionGrabRelease_, leftHandPath_);
@@ -343,7 +380,11 @@ replace_once(
                                  float& smoothedGrip) {
             if (!(gripLocation.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) ||
                 !(gripLocation.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) return;
-            const OVR::Posef handPose = FromXrPosef(gripLocation.pose);
+            OVR::Posef handPose = FromXrPosef(gripLocation.pose);
+            // The controller grip pose points the glove away from the player in this
+            // sample. Flip its local facing axis so the palm is visible to the wearer.
+            handPose.Rotation = handPose.Rotation *
+                OVR::Quatf::FromRotationVector({0.0f, OVR::DegreeToRad(180.0f), 0.0f});
             const float targetGrip = gripping ? 1.0f : 0.0f;
             // Smooth the grip transition over multiple frames instead of snapping.
             smoothedGrip += (targetGrip - smoothedGrip) * 0.20f;
@@ -351,15 +392,19 @@ replace_once(
                                  const OVR::Vector3f& scale, const OVR::Vector3f& bend) {
                 OVR::Posef partPose = handPose;
                 partPose.Translation = handPose.Transform(localPosition);
+                const bool isPalm = (index == 0);
+                const OVR::Vector3f capsuleAlign = isPalm
+                    ? OVR::Vector3f(0.0f, 0.0f, OVR::DegreeToRad(90.0f))
+                    : OVR::Vector3f(OVR::DegreeToRad(90.0f) + bend.x, 0.0f, 0.0f);
                 partPose.Rotation = handPose.Rotation *
-                    OVR::Quatf::FromRotationVector(bend);
+                    OVR::Quatf::FromRotationVector(capsuleAlign);
                 parts[index].SetPose(partPose);
                 parts[index].SetScale(scale);
                 parts[index].Update();
             };
 
             // Palm sits just behind the finger roots.
-            placePart(0, {0.0f, 0.0f, 0.025f}, {0.078f, 0.020f, 0.070f}, {0,0,0});
+            placePart(0, {0.0f, 0.0f, 0.025f}, {1.75f, 0.72f, 1.45f}, {0,0,0});
             const float fingerX[4] = {-0.029f, -0.010f, 0.010f, 0.029f};
             for (int finger = 0; finger < 4; ++finger) {
                 float curl = shootingPose && !gripping && (finger == 1 || finger == 2)
@@ -369,10 +414,10 @@ replace_once(
                 const float bend = curl * 0.95f;
                 placePart(1 + finger * 2,
                     {x, -0.003f * curl, -0.018f + 0.004f * curl},
-                    {0.012f, 0.013f, 0.027f}, {bend * 0.45f, 0, 0});
+                    {0.52f, 0.62f, 0.52f}, {bend * 0.45f, 0, 0});
                 placePart(2 + finger * 2,
                     {x, -0.014f * curl, -0.047f + 0.025f * curl},
-                    {0.010f, 0.012f, 0.023f}, {bend, 0, 0});
+                    {0.44f, 0.56f, 0.44f}, {bend, 0, 0});
             }
 
             // Thumb opens out for the web-shoot gesture, then folds across the
@@ -380,11 +425,11 @@ replace_once(
             const float thumbCurl = smoothedGrip;
             placePart(9, {side * (0.038f - 0.008f * thumbCurl), -0.003f,
                           0.010f + 0.010f * thumbCurl},
-                      {0.016f, 0.014f, 0.027f},
+                      {0.62f, 0.62f, 0.62f},
                       {0.25f + 0.65f * thumbCurl, -side * (0.55f - 0.25f * thumbCurl), 0});
             placePart(10, {side * (0.052f - 0.020f * thumbCurl), -0.012f,
                            -0.008f + 0.018f * thumbCurl},
-                      {0.013f, 0.012f, 0.023f},
+                      {0.50f, 0.54f, 0.50f},
                       {0.55f + 0.55f * thumbCurl, -side * (0.75f - 0.30f * thumbCurl), 0});
         };
         updateHandMesh(webHandPartsLeft_, locationGripLeft_, leftPressed, leftGrip, -1.0f, webHandGripLeft_);
@@ -402,10 +447,10 @@ replace_once(
 ''',
 '''        sceneRenderer_.Render(out.Surfaces);
         if (webLeftActive_) {
-            webBeamLeftRenderer_.Render(out.Surfaces);
+            for (auto& strand : webBeamLeftStrands_) strand.Render(out.Surfaces);
         }
         if (webRightActive_) {
-            webBeamRightRenderer_.Render(out.Surfaces);
+            for (auto& strand : webBeamRightStrands_) strand.Render(out.Surfaces);
         }
         if (locationGripLeft_.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) {
             for (auto& part : webHandPartsLeft_) part.Render(out.Surfaces);
@@ -420,8 +465,8 @@ replace_once(
 '''        sceneRenderer_.Shutdown();
 ''',
 '''        sceneRenderer_.Shutdown();
-        webBeamLeftRenderer_.Shutdown();
-        webBeamRightRenderer_.Shutdown();
+        for (auto& strand : webBeamLeftStrands_) strand.Shutdown();
+        for (auto& strand : webBeamRightStrands_) strand.Shutdown();
         for (auto& part : webHandPartsLeft_) part.Shutdown();
         for (auto& part : webHandPartsRight_) part.Shutdown();
 ''',
@@ -432,8 +477,8 @@ replace_once(
      OVRFW::GeometryRenderer sceneRenderer_;''',
 '''     OVRFW::GeometryBuilder sceneGeometry_;
      OVRFW::GeometryRenderer sceneRenderer_;
-     OVRFW::GeometryRenderer webBeamLeftRenderer_;
-     OVRFW::GeometryRenderer webBeamRightRenderer_;
+     std::vector<OVRFW::GeometryRenderer> webBeamLeftStrands_;
+     std::vector<OVRFW::GeometryRenderer> webBeamRightStrands_;
      std::vector<OVRFW::GeometryRenderer> webHandPartsLeft_;
      std::vector<OVRFW::GeometryRenderer> webHandPartsRight_;
      float webHandGripLeft_{0.0f};
