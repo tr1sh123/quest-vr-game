@@ -194,8 +194,9 @@ replace_once(
                 parts.emplace_back();
                 // Rounded capsule segments give the glove a continuous, soft silhouette.
                 parts.back().Init(OVRFW::BuildTesselatedCapsuleDescriptor(0.012f, 0.055f, 10, 7));
-                parts.back().DiffuseColor = OVR::Vector4f(0.035f, 0.043f, 0.060f, 1.0f);
-                parts.back().AmbientLightColor = OVR::Vector3f(0.22f, 0.24f, 0.30f);
+                // Red glove base; black web-line overlays are a separate texture/detail pass.
+                parts.back().DiffuseColor = OVR::Vector4f(0.72f, 0.035f, 0.065f, 1.0f);
+                parts.back().AmbientLightColor = OVR::Vector3f(0.30f, 0.16f, 0.18f);
             }
         };
         initHand(webHandPartsLeft_);
