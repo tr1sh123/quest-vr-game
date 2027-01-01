@@ -71,8 +71,8 @@ old_render = """        ui_.Render(in, out);
 assert s.count(old_render) == 1, "Meta sample render anchor changed; refusing unsafe patch."
 s = s.replace(old_render, """        sceneRenderer_.Render(out.Surfaces);""")
 
-member_anchor = "     OVRFW::GeometryRenderer toolRenderer_;"
-assert s.count(member_anchor) == 1
+member_anchor = "    OVRFW::GeometryRenderer toolRenderer_;"
+assert s.count(member_anchor) == 1, "Meta sample renderer member anchor changed."
 s = s.replace(member_anchor, member_anchor + """
      OVRFW::GeometryBuilder sceneGeometry_;
      OVRFW::GeometryRenderer sceneRenderer_;""")
