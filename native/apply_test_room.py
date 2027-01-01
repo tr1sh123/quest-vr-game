@@ -80,6 +80,18 @@ old_render = """        ui_.Render(in, out);
 assert s.count(old_render) == 1, "Meta sample render anchor changed; refusing unsafe patch."
 s = s.replace(old_render, """        sceneRenderer_.Render(out.Surfaces);""")
 
+# Keep controller tracking and trigger input active, but hide the sample's
+# floating controller meshes and tracked-hand skeleton.
+replace_once("                controllerRenderL_.Render(out.Surfaces);",
+             "                // Hidden: Web of Shadows first-person view.", "hide left controller visual")
+replace_once("                controllerRenderR_.Render(out.Surfaces);",
+             "                // Hidden: Web of Shadows first-person view.", "hide right controller visual")
+replace_once("                    handJointRenderersR_[i].Render(out.Surfaces);",
+             "                    // Hidden: use controller tracking without sample hand meshes.", "hide right hand visual")
+replace_once("                    handJointRenderersL_[i].Render(out.Surfaces);",
+             "                    // Hidden: use controller tracking without sample hand meshes.", "hide left hand visual")
+
+
 member_anchor = "    OVRFW::GeometryRenderer toolRenderer_;"
 assert s.count(member_anchor) == 1, "Meta sample renderer member anchor changed."
 s = s.replace(member_anchor, member_anchor + """
