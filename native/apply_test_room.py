@@ -179,24 +179,12 @@ replace_once(
             {actionSpawnCube_,''',
 "right simple-controller binding")
 
-# Initialize two inexpensive beam renderers. Their length/pose is updated from tracked aim poses.
+# Initialize procedural glove and multi-strand web renderers.
 replace_once(
 '''        sceneRenderer_.Init(sceneGeometry_.ToGeometryDescriptor());
 
         //  --- UI setup''',
 '''        sceneRenderer_.Init(sceneGeometry_.ToGeometryDescriptor());
-
-        OVRFW::GeometryBuilder webBeamGeometry;
-        webBeamGeometry.Add(
-            OVRFW::BuildUnitCubeDescriptor(),
-            OVRFW::GeometryBuilder::kInvalidIndex,
-            OVR::Vector4f(0.88f, 0.92f, 1.0f, 1.0f));
-        webBeamLeftRenderer_.DiffuseColor = OVR::Vector4f(0.88f, 0.92f, 1.0f, 1.0f);
-        webBeamRightRenderer_.DiffuseColor = OVR::Vector4f(0.88f, 0.92f, 1.0f, 1.0f);
-        webBeamLeftRenderer_.Init(webBeamGeometry.ToGeometryDescriptor());
-        webBeamRightRenderer_.Init(webBeamGeometry.ToGeometryDescriptor());
-        webBeamLeftRenderer_.SetScale({0.008f, 0.008f, 0.001f});
-        webBeamRightRenderer_.SetScale({0.008f, 0.008f, 0.001f});
 
         // Procedural first-person glove meshes: palm + two articulated segments
         // for each finger and thumb. The geometry stays lightweight for Quest 2.
