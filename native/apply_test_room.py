@@ -90,6 +90,8 @@ replace_once("                    handJointRenderersR_[i].Render(out.Surfaces);"
              "                    // Hidden: use controller tracking without sample hand meshes.", "hide right hand visual")
 replace_once("                    handJointRenderersL_[i].Render(out.Surfaces);",
              "                    // Hidden: use controller tracking without sample hand meshes.", "hide left hand visual")
+replace_once("        cursorBeamRenderer_.Render(in, out);",
+             "        // Hidden: Web of Shadows uses its own web visuals.", "hide sample cursor beam")
 
 
 member_anchor = "    OVRFW::GeometryRenderer toolRenderer_;"
