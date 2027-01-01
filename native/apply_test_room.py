@@ -189,8 +189,8 @@ replace_once(
         // Procedural first-person glove meshes: palm + two articulated segments
         // for each finger and thumb. The geometry stays lightweight for Quest 2.
         auto initHand = [](std::vector<OVRFW::GeometryRenderer>& parts) {
-            parts.reserve(11);
-            for (int i = 0; i < 11; ++i) {
+            parts.reserve(15);
+            for (int i = 0; i < 15; ++i) {
                 parts.emplace_back();
                 // Rounded capsule segments give the glove a continuous, soft silhouette.
                 parts.back().Init(OVRFW::BuildTesselatedCapsuleDescriptor(0.012f, 0.055f, 10, 7));
@@ -391,34 +391,40 @@ replace_once(
                 parts[index].Update();
             };
 
-            // Palm sits just behind the finger roots.
+            // Palm plus four unmistakable fingers (three articulated segments each)
+            // and a separately articulated thumb: five digits on each hand.
             placePart(0, {0.0f, 0.0f, 0.025f}, {1.75f, 0.72f, 1.45f}, {0,0,0});
-            const float fingerX[4] = {-0.029f, -0.010f, 0.010f, 0.029f};
+            const float fingerX[4] = {-0.030f, -0.011f, 0.011f, 0.030f};
+            const float fingerLength[4] = {1.00f, 1.12f, 1.05f, 0.86f};
             for (int finger = 0; finger < 4; ++finger) {
                 float curl = shootingPose && !gripping && (finger == 1 || finger == 2)
-                    ? 0.92f : 0.10f;
+                    ? 0.92f : 0.08f;
                 curl = curl + (1.0f - curl) * smoothedGrip;
                 const float x = fingerX[finger];
                 const float bend = curl * 0.95f;
-                placePart(1 + finger * 2,
-                    {x, -0.003f * curl, -0.018f + 0.004f * curl},
-                    {0.52f, 0.62f, 0.52f}, {bend * 0.45f, 0, 0});
-                placePart(2 + finger * 2,
-                    {x, -0.014f * curl, -0.047f + 0.025f * curl},
-                    {0.44f, 0.56f, 0.44f}, {bend, 0, 0});
+                const float length = fingerLength[finger];
+                // Proximal, middle and distal phalanges; tapered slightly toward fingertips.
+                placePart(1 + finger * 3,
+                    {x, -0.002f * curl, -0.018f + 0.003f * curl},
+                    {0.47f, 0.57f * length, 0.48f}, {bend * 0.24f, 0, 0});
+                placePart(2 + finger * 3,
+                    {x, -0.008f * curl, -0.036f + 0.012f * curl},
+                    {0.43f, 0.49f * length, 0.43f}, {bend * 0.62f, 0, 0});
+                placePart(3 + finger * 3,
+                    {x, -0.014f * curl, -0.052f + 0.024f * curl},
+                    {0.39f, 0.39f * length, 0.39f}, {bend, 0, 0});
             }
 
-            // Thumb opens out for the web-shoot gesture, then folds across the
-            // palm as the player squeezes to hold the web.
+            // Thumb is its own two-segment digit, splayed naturally for the
+            // web-shoot pose and folding across the palm during a grip.
             const float thumbCurl = smoothedGrip;
-            placePart(9, {side * (0.038f - 0.008f * thumbCurl), -0.003f,
-                          0.010f + 0.010f * thumbCurl},
-                      {0.62f, 0.62f, 0.62f},
-                      {0.25f + 0.65f * thumbCurl, -side * (0.55f - 0.25f * thumbCurl), 0});
-            placePart(10, {side * (0.052f - 0.020f * thumbCurl), -0.012f,
+            placePart(13, {side * 0.038f, -0.003f, 0.010f + 0.010f * thumbCurl},
+                      {0.62f, 0.66f, 0.62f},
+                      {0.22f + 0.58f * thumbCurl, -side * (0.48f - 0.20f * thumbCurl), 0});
+            placePart(14, {side * (0.054f - 0.006f * thumbCurl), -0.012f,
                            -0.008f + 0.018f * thumbCurl},
                       {0.50f, 0.54f, 0.50f},
-                      {0.55f + 0.55f * thumbCurl, -side * (0.75f - 0.30f * thumbCurl), 0});
+                      {0.48f + 0.48f * thumbCurl, -side * (0.68f - 0.25f * thumbCurl), 0});
         };
         updateHandMesh(webHandPartsLeft_, locationGripLeft_, leftPressed, leftGrip, -1.0f, webHandGripLeft_);
         updateHandMesh(webHandPartsRight_, locationGripRight_, rightPressed, rightGrip, 1.0f, webHandGripRight_);
